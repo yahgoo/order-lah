@@ -872,10 +872,11 @@ describe("b5 step 5: plugged in behind BOTH gates", () => {
     assert.equal(f.transportState.ready, 0);
   });
 
-  it("scene 2 costs nothing at all", async () => {
+  it("scene 2 fails closed and costs nothing at all", async () => {
     const f = runFixture();
     const { poll } = await liveTurnWith(f.lifecycle, 2);
-    assert.equal(poll?.status, "done");
+    assert.equal(poll?.status, "error");
+    assert.equal(poll?.error?.code, "live_refused");
     assert.equal(f.fake.calls.create, 0);
     assert.equal(f.transportState.ready, 0);
     assert.equal(f.spend.totals().spentUsd, 0);

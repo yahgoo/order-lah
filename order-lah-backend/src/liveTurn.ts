@@ -16,7 +16,6 @@ import {
   HOKKIEN_PLACEHOLDER,
   LIVE_APPROVED_PLAYER_TEXT,
   type RecordedEnglishClip,
-  stubTurnResult,
 } from "./fixtures";
 import { StubFailure, httpStatusFromText, type AsrProvider, type CaptureProvider, type EnglishTtsProvider, type NpcTextProvider, type Providers } from "./providers";
 import { npcForScene } from "./personas";
@@ -196,17 +195,13 @@ export async function handleLiveTurn(
     }
   }
 
-  if (scene === 2) {
-    // Pure visual beat, same result as the stub pipeline: zero provider calls.
-    store.finish(turnId, { status: "done", result: stubTurnResult(2, true, true) });
-    return;
-  }
-
   // Role allowlist: only Ah Beng (3) and Ah Lian (4) reach the English live
   // path. Jolly's scenes (1, 2) and any unknown scene map outside the
   // allowlist and refuse BEFORE the money reservation, the turn-limit count
   // and any provider call, so they spend nothing and reach no provider. The
   // kopi boy is never a scene NPC, so he can never reach English TTS here.
+  // This precedes the scene-2 visual beat: a LIVE scene-2 request fails closed
+  // too (the app plays scene 2 from its recorded MOCK clips, not a live turn).
   if (!LIVE_ENGLISH_SPEAKERS.includes(npcForScene(scene))) {
     store.finish(turnId, { status: "error", error: { code: "live_refused", message: HOKKIEN_VOICE_PENDING } });
     return;

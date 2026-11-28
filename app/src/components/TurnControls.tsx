@@ -10,9 +10,10 @@ import {
   micRecordingOptions,
 } from "../audio/recorder";
 
-// The single live status for Jolly's Hokkien-only scenes (mirrors the backend
-// refusal). No recorded clip is ever presented as live.
-const HOKKIEN_PENDING = "Jolly speaks Hokkien. Live Hokkien is pending.";
+// The single live status for the Hokkien-only roles (mirrors the backend
+// refusal). Jolly and the kopi boy keep their recorded MOCK clips; no recorded
+// clip is ever presented as live.
+const HOKKIEN_PENDING = "Hokkien voice is pending. Live Hokkien is not built.";
 
 export function TurnControls({
   mode,
@@ -21,6 +22,7 @@ export function TurnControls({
   error,
   liveReady,
   sceneIndex,
+  liveNotice,
   onStartTurn,
 }: {
   mode: Mode;
@@ -30,8 +32,11 @@ export function TurnControls({
   // B7: true only when /health reported liveNpcReady — the one live action.
   liveReady: boolean;
   // The app's current scene: LIVE is English-only for Ah Beng (3) / Ah Lian
-  // (4); Jolly's scenes (1, 2) stay Hokkien-pending and never send a live turn.
+  // (4); Jolly's scenes (1, 2) play their recorded MOCK clips.
   sceneIndex: number;
+  // LIVE status notice (limit reached / backend unreachable) shown in place
+  // of "Mic not connected" when set.
+  liveNotice: string | null;
   onStartTurn: (source: TurnSource, audioBase64?: string) => void;
 }) {
   const [recording, setRecording] = useState(false);
@@ -103,11 +108,18 @@ export function TurnControls({
           }}
         />
       ) : sceneIndex === 1 || sceneIndex === 2 ? (
-        // Jolly's scenes: Hokkien only, no English live NPC. The button stays
-        // disabled with the pending status; the MOCK clips above are unchanged.
+        // Jolly's scenes: Hokkien only, no English live NPC. Play the recorded
+        // MOCK clips (MOCK badge); live Hokkien is not built, so no live turn
+        // is sent and no recorded clip is ever presented as live.
         <View style={styles.liveColumn}>
           <Text style={styles.liveStatus}>{HOKKIEN_PENDING}</Text>
-          <Button title="Send saved Plaud recording" disabled />
+          <Button
+            title="Play recorded clips (MOCK)"
+            onPress={() => {
+              lastSource.current = "plaud";
+              onStartTurn("plaud");
+            }}
+          />
         </View>
       ) : liveReady ? (
         // B7: the backend built the full gated live NPC chain. One action:
@@ -128,11 +140,12 @@ export function TurnControls({
           />
         </View>
       ) : (
-        // B6i: LIVE has no reachable request, recording or playback yet. The
-        // mic handler stays defined above but is only reachable when enabled.
+        // B6i: LIVE has no reachable request yet. When the backend reports the
+        // approved test limit/cap used (or an unreachable backend), that notice
+        // replaces "Mic not connected"; the mic handler stays disabled.
         <View style={styles.liveColumn}>
-          <Text style={styles.liveStatus}>Live NPC not connected.</Text>
-          <Button title="Mic not connected" onPress={toggleMic} disabled />
+          <Text style={styles.liveStatus}>{liveNotice ?? "Live NPC not connected."}</Text>
+          <Button title={liveNotice ?? "Mic not connected"} onPress={toggleMic} disabled />
         </View>
       )}
     </View>

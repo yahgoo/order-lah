@@ -7,8 +7,6 @@ import { TurnControls } from "./src/components/TurnControls";
 import { NavBar } from "./src/components/NavBar";
 import { DialogueList } from "./src/components/DialogueList";
 import { SubtitleBar } from "./src/components/SubtitleBar";
-// B7: LIVE-mode turn view (transcript + live English reply only).
-import { LiveTurnPanel } from "./src/components/LiveTurnPanel";
 // BEGIN opening-prelude (mock-only, removable — delete this import and the
 // marked block below to remove the prelude entirely)
 import { OpeningPrelude } from "./src/components/OpeningPrelude";
@@ -72,29 +70,17 @@ export default function App() {
             </Text>
           </View>
         )}
-        {/* B6i: the LIVE screen shows no rehearsal artifacts and no dialogue
-            content — the recorded/mock pipeline stays mock-only. */}
-        {game.mode === "mock" && (
-          <>
-            {game.current && (
-              <DialogueList lines={game.current.lines} activeIndex={game.activeLine} />
-            )}
-            <SubtitleBar
-              line={game.currentLine}
-              played={!!game.current}
-              sceneIndex={game.sceneIndex}
-            />
-          </>
+        {/* Dialogue + subtitle bar render in BOTH modes. In LIVE the composed
+            result keeps MOCK badges on the recorded Hokkien clips and a LIVE
+            badge on the served English line; kopi boy stays audio-only. */}
+        {game.current && (
+          <DialogueList lines={game.current.lines} activeIndex={game.activeLine} />
         )}
-        {/* B7: after a live turn, the transcript and the NPC's English reply
-            with its LIVE label; short reasons for partial/error, no hang. */}
-        {game.mode === "live" && game.liveNpcReady && game.current && (
-          <LiveTurnPanel
-            result={game.current}
-            missingAudio={game.current.missingAudio ?? []}
-            audioError={game.audioError}
-          />
-        )}
+        <SubtitleBar
+          line={game.currentLine}
+          played={!!game.current}
+          sceneIndex={game.sceneIndex}
+        />
         <TurnControls
           mode={game.mode}
           status={game.status}
@@ -102,6 +88,7 @@ export default function App() {
           error={game.error}
           liveReady={game.liveNpcReady}
           sceneIndex={game.sceneIndex}
+          liveNotice={game.liveNotice}
           onStartTurn={game.startTurn}
         />
         <NavBar

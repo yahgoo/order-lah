@@ -18,6 +18,29 @@ const STAGE_LABELS: Partial<Record<TurnStatus, string>> = {
   partial: "partial — audio missing…",
 };
 
+// LIVE status strings (the only new live strings). The limit/cap notice replaces
+// "Mic not connected" once the backend reports the approved test limit is used;
+// a failed fetch shows "Backend unreachable".
+export const LIVE_LIMIT_REACHED = "Approved test limit reached. No further live calls.";
+export const LIVE_BACKEND_UNREACHABLE = "Backend unreachable";
+
+function liveNoticeFor(err: { code: string; message: string }): string | null {
+  if (/live_turn_limit_reached|SPEND_CAP|headroom|in flight/i.test(err.message)) {
+    return LIVE_LIMIT_REACHED;
+  }
+  if (err.code === "timeout" && /unreachable/i.test(err.message)) {
+    return LIVE_BACKEND_UNREACHABLE;
+  }
+  return null;
+}
+
+const NPC_NAMES: Record<Speaker, string> = {
+  jolly: "Jolly",
+  kopiboy: "Kopi boy",
+  ahbeng: "Ah Beng",
+  ahlian: "Ah Lian",
+};
+
 // App.tsx passes only lines/activeIndex to DialogueList, so the live-mode
 // audio view (current mode + missingAudio list of the latest backend result)
 // is mirrored here. Every mutation happens inside a callback that also sets
@@ -60,6 +83,9 @@ export function useGame() {
   const [liveNpcReady, setLiveNpcReady] = useState(false);
   // One short diagnostic line for rehearsal audio failures (never a URL).
   const [audioError, setAudioError] = useState<string | null>(null);
+  // LIVE status notice (limit reached / backend unreachable), shown in place
+  // of "Mic not connected" when set.
+  const [liveNotice, setLiveNotice] = useState<string | null>(null);
   const modeRef = useRef(mode);
   modeRef.current = mode;
   const sessionIdRef = useRef<string | null>(null);
@@ -109,6 +135,7 @@ export function useGame() {
       stopPlayback();
       setError(null);
       setAudioError(null);
+      setLiveNotice(null);
       // -1 = turn started, no line voiced yet; null = no turn in progress.
       setActiveLine(-1);
       setStatus("working");
@@ -119,40 +146,70 @@ export function useGame() {
         return;
       }
 
+      // LIVE follows the MOCK speaker sequence. Jolly and the kopi boy are
+      // Hokkien: their lines always play the recorded MOCK clips (MOCK badge),
+      // never a live request and never faked. Only Ah Beng (scene 3) and Ah
+      // Lian (scene 4) request live English (LIVE badge).
+      const scene = sceneIndex;
+      const mockScene = mockTurnResults[scene];
+      const englishNpc: Speaker | null = scene === 3 ? "ahbeng" : scene === 4 ? "ahlian" : null;
+      if (!englishNpc) {
+        // Jolly's scenes (1, 2): recorded MOCK Hokkien clips, no live call.
+        showResult(scene, mockScene);
+        return;
+      }
+
       try {
         if (!sessionIdRef.current) {
           const session = await createSession();
           sessionIdRef.current = session.sessionId;
         }
-        const { turnId } = await postTurn(sessionIdRef.current, source, audioBase64, sceneIndex);
+        const { turnId } = await postTurn(sessionIdRef.current, source, audioBase64, scene);
         const poll = await pollTurn(sessionIdRef.current, turnId, (s) =>
           setStage(STAGE_LABELS[s] ?? s),
         );
         if (poll.status === "error" || !poll.result) {
           const err = poll.error ?? { code: "timeout", message: "turn failed" };
           liveAudioView.missingAudio = [];
+          setLiveNotice(liveNoticeFor(err));
           setError(err);
           setStatus("error");
           return;
         }
-        // Backend result: carry the missingAudio list and flag lines whose
-        // audio is absent. Only audioUrl-null lines get MISSING; lines that
-        // really carry audio are never flagged, partial or not.
         if (poll.result.rehearsal === true) {
           setRehearsal(true);
           liveAudioView.rehearsal = true;
         }
-        showResult(poll.result.scene, {
-          ...poll.result,
-          missingAudio: poll.missingAudio ?? [],
-          lines: poll.result.lines.map((l) =>
-            l.audioUrl ? l : { ...l, audioStatus: "MISSING" as const },
-          ),
-        }, true);
+        // Graft the live English voice onto the MOCK skeleton: the Beng/Lian
+        // line becomes LIVE only when a real live link was served. On failure
+        // it stays MISSING with the status text — the recorded clip is NEVER
+        // silently swapped in. Every Hokkien line keeps its MOCK clip + badge.
+        const liveEnglish = poll.result.lines.find(
+          (l) => l.language === "english" && l.speaker === englishNpc && l.source === "live",
+        );
+        const served = liveEnglish && liveEnglish.audioUrl ? liveEnglish.audioUrl : null;
+        const name = NPC_NAMES[englishNpc];
+        const lines = mockScene.lines.map((l) => {
+          if (l.speaker !== englishNpc || l.language !== "english") return l;
+          if (liveEnglish && served) {
+            return {
+              ...l,
+              text: liveEnglish.text,
+              englishSubtitle: liveEnglish.text,
+              caption: `${name}: ${liveEnglish.text}`,
+              emotion: liveEnglish.emotion,
+              audioUrl: served,
+              source: "live" as const,
+            };
+          }
+          return { ...l, audioUrl: null, audioStatus: "MISSING" as const, source: "live" as const };
+        });
+        showResult(scene, { ...mockScene, lines, missingAudio: served ? [] : ["english"] }, true);
       } catch (e) {
         const code = e instanceof ApiClientError ? e.code : "timeout";
         const message = e instanceof Error ? e.message : "unknown error";
         liveAudioView.missingAudio = [];
+        setLiveNotice(liveNoticeFor({ code, message }));
         setError({ code, message });
         setStatus("error");
       }
@@ -168,6 +225,7 @@ export function useGame() {
     setStage("");
     setError(null);
     setAudioError(null);
+    setLiveNotice(null);
     liveAudioView.missingAudio = [];
   }, []);
 
@@ -181,6 +239,7 @@ export function useGame() {
     setStage("");
     setError(null);
     setAudioError(null);
+    setLiveNotice(null);
     liveAudioView.missingAudio = [];
   }, []);
 
@@ -202,6 +261,7 @@ export function useGame() {
       liveAudioView.rehearsal = false;
     }
     setAudioError(null);
+    setLiveNotice(null);
   }, [probeRehearsalHealth]);
 
   const current = results[sceneIndex];
@@ -215,6 +275,7 @@ export function useGame() {
     rehearsal,
     liveNpcReady,
     audioError,
+    liveNotice,
     sceneIndex,
     current,
     currentLine,

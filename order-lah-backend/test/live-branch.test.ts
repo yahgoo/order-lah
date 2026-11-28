@@ -152,15 +152,16 @@ describe("live branch: gates", () => {
     assert.deepEqual(Object.keys(branded).filter((k) => k.startsWith("Symbol")), []);
   });
 
-  it("scene 2 stays the pure visual beat: done with zero provider calls", async () => {
+  it("scene 2 fails closed: no English live NPC, zero provider calls", async () => {
     const { provider, state } = fakeNpc(null);
     const stubs = makeStubProviders();
     const h = harness(makeLiveNpcProviders(stubs, provider), { scene: 2 });
     await runTurn(h.deps, h.session, h.turn);
     assert.equal(state.calls, 0);
     assert.equal(stubs.calls.npc, 0);
-    assert.equal(h.poll().status, "done");
-    assert.deepEqual(h.poll().result?.lines, []);
+    assert.equal(h.poll().status, "error");
+    assert.equal(h.poll().error?.code, "live_refused");
+    assert.equal(h.poll().result, undefined);
   });
 });
 
