@@ -9,7 +9,7 @@ A Singlish and Hokkien kopitiam voice game, built at the AI Voice Hackathon (Sin
 
 ## Live demo video
 
-[YouTube live demo URL to be added here]
+https://youtu.be/T0LlyRXBafE
 
 ## Status
 
