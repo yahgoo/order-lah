@@ -1,0 +1,2 @@
+Labelled stub fixtures only. B0 writes no real audio here.
+Any future file must be a clearly labelled STUB fixture, never presented as live.

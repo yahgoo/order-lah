@@ -1,0 +1,48 @@
+# B7 — keep secrets, durable local state and non-image files out of every
+# stage's build context. Checked as a STATIC CHECK by test/b7.test.ts;
+# Docker is not installed here, so this file is not build proof.
+
+# Real env files (secret-bearing). .env.example is excluded too: the image
+# takes config from runtime env vars, never from an env file. No `!` negation
+# re-admits any .env file.
+.env
+.env.*
+.env.example
+
+# Durable local spend ledger — belongs on the mounted disk via
+# SPEND_LEDGER_FILE / NOSANA_SPEND_LEDGER_FILE, never baked into an image.
+spend-ledger-live.json
+
+# Local dependencies and local build output (each stage installs/compiles inside)
+node_modules/
+dist/
+
+# Local audio cache — belongs on the mounted disk via AUDIO_CACHE_DIR.
+# NOT audio/: the approved static clip dir is legitimately copied by the
+# Dockerfile.
+audio-cache/
+
+# Logs and test outputs
+*.log
+logs/
+coverage/
+test/
+scripts/
+
+# Version control never travels with the build context
+.git
+.gitignore
+
+# Local docs/plan files the image does not need
+README.md
+BACKEND-PLAN.md
+
+# Personal media shapes at this folder's root. The repo root's clips/photos/
+# videos live ONE LEVEL ABOVE this build context and can never enter it; these
+# patterns are defence-in-depth for the same shapes landing inside. Root-only
+# patterns (no path) do not match audio/** or any subdirectory file.
+*.m4a
+*.mp4
+*.WEBP
+*.webp
+*.png
